@@ -1,7 +1,19 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# 비밀 정보 (기상청 서비스키 등)
 .env
+
+# SQLite DB: 실행 시 자동 생성되는 로컬 데이터
+*.db
+*.db-journal
+*.sqlite3
+
+# IDE / OS
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db

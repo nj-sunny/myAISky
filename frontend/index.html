@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>myAISky · AI Weather & Agent Monitoring Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>my<span>AI</span>Sky</h1>
+      <p class="subtitle">AI Weather &amp; Agent Monitoring Dashboard</p>
+    </div>
+    <div class="badge"><span class="dot"></span> 24/7 Sandbox Active</div>
+  </header>
+
+  <!-- 상단 통계 카드 -->
+  <section class="stats">
+    <div class="card stat"><div class="label">현재 기온</div><div class="value" id="s-temp">--<small>℃</small></div></div>
+    <div class="card stat"><div class="label">습도</div><div class="value" id="s-hum">--<small>%</small></div></div>
+    <div class="card stat"><div class="label">풍속</div><div class="value" id="s-wind">--<small>m/s</small></div></div>
+    <div class="card stat"><div class="label">하늘 상태</div><div class="value cond" id="s-cond">--</div></div>
+  </section>
+
+  <section class="main">
+    <div class="left">
+      <div class="card">
+        <h2>실시간 기상 데이터 분석 <small id="observed">--</small></h2>
+        <div class="analysis">
+          <div><span>관측 지역</span><span id="a-loc">--</span></div>
+          <div><span>데이터 출처</span><span id="a-src">--</span></div>
+          <div><span>오늘 최고</span><span id="a-max">--</span></div>
+          <div><span>오늘 최저</span><span id="a-min">--</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>온도 트렌드 <small>오늘 시간별 (℃)</small></h2>
+        <svg id="chart" viewBox="0 0 600 200" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+
+    <div class="card logs">
+      <h2>AI 에이전트 실시간 로그 <small>auto-refresh 5s</small></h2>
+      <div class="log-list" id="logs"></div>
+    </div>
+  </section>
+
+  <!-- SQLite 적재 기록 -->
+  <section class="card db">
+    <h2>SQLite 적재 기록 <small id="db-count">weather_logs.db</small></h2>
+    <table>
+      <thead><tr><th>ID</th><th>기온</th><th>상태</th><th>저장 시각</th></tr></thead>
+      <tbody id="db-rows"><tr><td colspan="4" class="empty">아직 적재된 기록이 없습니다.</td></tr></tbody>
+    </table>
+  </section>
+
+  <!-- 수동 제어 패널 -->
+  <section class="card">
+    <h2>Manual Control Panel</h2>
+    <div class="controls">
+      <button class="primary" id="btn-sync">데이터 동기화</button>
+      <button id="btn-save">DB에 저장</button>
+      <button id="btn-report">리포트 생성</button>
+      <span class="status" id="status">대기 중</span>
+    </div>
+    <div id="report"></div>
+  </section>
+
+  <footer>myAISky · FastAPI + SQLite · <a href="/docs">API Docs</a></footer>
+</div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
