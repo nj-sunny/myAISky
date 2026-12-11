@@ -38,18 +38,14 @@ DB_PATH = Path(os.getenv("MYAISKY_DB_PATH", BACKEND_DIR / "weather_logs.db"))
 # 한국 표준시 (Windows에서도 tzdata 없이 동작)
 KST = timezone(timedelta(hours=9), "KST")
 
-# 관측 위치: 서울 (기상청 격자 좌표 + Open-Meteo 대체용 위경도)
+# 관측 위치: 서울 (기상청 격자 좌표)
 LOCATION_NAME = os.getenv("MYAISKY_LOCATION", "서울")
 KMA_NX = int(os.getenv("KMA_NX", "55"))
 KMA_NY = int(os.getenv("KMA_NY", "127"))
-LAT, LON = 37.5665, 126.9780
 
 # 기상청 단기예보 조회서비스
 KMA_SERVICE_KEY = os.getenv("KMA_SERVICE_KEY", "")
 KMA_BASE_URL = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0"
-
-# 기상청 호출 실패 시 대체 소스
-OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 HTTP_TIMEOUT = 8
 

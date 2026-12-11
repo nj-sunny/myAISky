@@ -15,7 +15,8 @@ class WeatherData(BaseModel):
     condition: str = "알 수 없음"          # 맑음 / 구름많음 / 흐림 / 비 / 눈 ...
     today_max: Optional[float] = None      # 오늘 최고기온 ℃
     today_min: Optional[float] = None      # 오늘 최저기온 ℃
-    source: str
+    source: str                            # Korea Meteorological Administration (KMA)
+    source_detail: Optional[str] = None    # 사용한 기상청 API (초단기실황 등)
     observed_at: str                       # 화면 표시용 "YYYY-MM-DD HH:MM"
     timestamp: str                         # 관측 시각 ISO 8601 (DB 적재 기준)
     hourly_trend: list[dict] = []          # [{"time": "HH:00", "temp": float}, ...]

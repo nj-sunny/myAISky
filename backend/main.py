@@ -23,7 +23,7 @@ from .config import (
     COLLECT_INTERVAL_MIN, DB_PATH, IMAGES_DIR, INDEX_HTML, KMA_NX, KMA_NY, KMA_SERVICE_KEY, KST, STATIC_DIR,
 )
 from .schemas import LogEntry, SaveResult, WeatherData, WeatherRecord
-from .weather import clear_cache, get_current_weather
+from .weather import SOURCE_NAME, clear_cache, get_current_weather
 
 
 # ---------------------------------------------------------------------------
@@ -50,7 +50,8 @@ async def auto_collector() -> None:
     while True:
         try:
             weather, _ = await asyncio.to_thread(collect_and_store)
-            add_log(f"자동 수집 ({weather.source}) - {weather.temperature}℃, {weather.condition}")
+            if weather.temperature is not None:
+                add_log(f"자동 수집 ({weather.source}) - {weather.temperature}℃, {weather.condition}")
         except Exception as e:  # noqa: BLE001 - 수집 루프는 멈추지 않음
             add_log(f"자동 수집 실패: {e}", "ERROR")
         await asyncio.sleep(COLLECT_INTERVAL_MIN * 60)
@@ -62,9 +63,9 @@ async def lifespan(_: FastAPI):
     add_log("myAISky 에이전트 부팅 완료")
     add_log(f"SQLite 연결: {DB_PATH.name} (적재 {database.count_weather()}건)")
     if KMA_SERVICE_KEY:
-        add_log(f"기상청 API 인증키 확인 · 격자 nx={KMA_NX}, ny={KMA_NY}")
+        add_log(f"데이터 소스: {SOURCE_NAME} · 초단기실황 · 격자 nx={KMA_NX}, ny={KMA_NY}")
     else:
-        add_log("KMA_SERVICE_KEY 없음 - Open-Meteo 대체 소스로 동작", "WARN")
+        add_log("KMA_SERVICE_KEY 없음 - .env에 기상청 인증키를 설정하세요", "ERROR")
     add_log(f"24/7 Sandbox 모니터링 시작 (자동 수집 {COLLECT_INTERVAL_MIN}분 주기)")
     task = asyncio.create_task(auto_collector())
     yield
@@ -160,7 +161,7 @@ def api_report() -> dict:
     if w.today_min is not None and w.today_max is not None:
         lines.append(f"오늘 기온: 최저 {w.today_min}℃ / 최고 {w.today_max}℃")
     lines.append(f"DB 적재 기록: {database.count_weather()}건")
-    lines.append(f"데이터 출처: {w.source}")
+    lines.append(f"데이터 출처: {w.source} · {w.source_detail}")
     add_log("리포트 생성 완료")
     return {"generated_at": datetime.now(KST).isoformat(timespec="seconds"), "report": "\n".join(lines)}
 
@@ -170,6 +171,7 @@ def health() -> dict:
     return {
         "status": "ok",
         "time": datetime.now(KST).isoformat(timespec="seconds"),
+        "source": SOURCE_NAME,
         "kma_key_configured": bool(KMA_SERVICE_KEY),
         "grid": {"nx": KMA_NX, "ny": KMA_NY},
         "collect_interval_min": COLLECT_INTERVAL_MIN,

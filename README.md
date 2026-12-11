@@ -6,11 +6,11 @@
 
 ## 주요 기능
 
-- **기상청 실시간 데이터**: 기상청 단기예보 조회서비스로 서울(격자 nx=55, ny=127)의 날씨를 보여줍니다.
+- **기상청(KMA) 실시간 데이터**: 데이터 출처는 **Korea Meteorological Administration (KMA)** 하나입니다. 기상청 단기예보 조회서비스로 서울(격자 nx=55, ny=127)의 날씨를 보여줍니다.
   - 초단기실황(`getUltraSrtNcst`): 현재 기온, 습도, 풍속, 1시간 강수량, 강수 형태
   - 초단기예보(`getUltraSrtFcst`): 하늘 상태(맑음 · 구름많음 · 흐림)
   - 단기예보(`getVilageFcst`): 오늘 시간별 기온, 최고/최저 기온
-  - 기상청 호출이 실패하면 Open-Meteo로 자동 대체합니다.
+  - 기상청 호출이 실패하면 기온 없이 '데이터 수신 실패'로 표시하고, DB에는 저장하지 않습니다.
 - **자동 적재**: 서버가 켜져 있는 동안 10분마다 기상청 데이터를 받아 SQLite에 저장합니다. 같은 관측 시각은 한 번만 저장됩니다.
 - **온도 트렌드 차트**: 오늘의 시간별 기온 추이와 현재 시각을 표시합니다.
 - **AI 에이전트 실시간 로그**: 서버에서 일어난 일을 다크 패널에 5초마다 갱신합니다.
@@ -37,7 +37,7 @@ myAISky/
 ├── backend/
 │   ├── main.py           # FastAPI 앱: 라우트, 정적 파일 연결
 │   ├── config.py         # 경로, 위치, API 키 설정
-│   ├── weather.py        # 기상청 / Open-Meteo 데이터 수집
+│   ├── weather.py        # 기상청(KMA) 데이터 수집
 │   ├── database.py       # SQLite 생성·저장·조회
 │   ├── schemas.py        # Pydantic 모델
 │   ├── agent_log.py      # AI 에이전트 로그 (메모리)
@@ -110,7 +110,7 @@ $env:KMA_SERVICE_KEY="발급받은_서비스키"
 export KMA_SERVICE_KEY="발급받은_서비스키"
 ```
 
-키가 없으면 Open-Meteo 데이터를 사용하므로 설정하지 않아도 동작합니다.
+인증키가 없으면 날씨 데이터를 받아올 수 없으므로 반드시 설정해야 합니다.
 
 | 환경변수 | 기본값 | 설명 |
 |---|---|---|
@@ -140,16 +140,17 @@ export KMA_SERVICE_KEY="발급받은_서비스키"
 {
   "location": "서울",
   "grid": "55,127",
-  "temperature": 5.4,
-  "humidity": 71.0,
-  "wind_speed": 2.2,
+  "temperature": 5.7,
+  "humidity": 66.0,
+  "wind_speed": 1.3,
   "precipitation": 0.0,
   "condition": "흐림",
   "today_max": 7.0,
   "today_min": 2.0,
-  "source": "기상청 초단기실황",
-  "observed_at": "2026-12-11 11:00",
-  "timestamp": "2026-12-11T11:00:00+09:00",
+  "source": "Korea Meteorological Administration (KMA)",
+  "source_detail": "초단기실황 getUltraSrtNcst",
+  "observed_at": "2026-12-11 12:00",
+  "timestamp": "2026-12-11T12:00:00+09:00",
   "hourly_trend": [{ "time": "00:00", "temp": 4.0 }]
 }
 ```
@@ -170,6 +171,7 @@ export KMA_SERVICE_KEY="발급받은_서비스키"
 ## 기술 스택
 
 - Python, FastAPI, Uvicorn, Pydantic, Requests, SQLite
+- 기상청 단기예보 조회서비스 (공공데이터포털)
 - HTML / CSS / Vanilla JS (SVG 차트)
 
 ## 로드맵
@@ -177,5 +179,6 @@ export KMA_SERVICE_KEY="발급받은_서비스키"
 - [x] 1교시: FastAPI 백엔드, 대시보드 UI, 날씨 API 연동
 - [x] 2교시: 백엔드/프론트엔드 분리, SQLite 적재 허브, run.bat
 - [x] 3교시: 기상청 Open API 연동, 자동 수집·적재, 대시보드 실시간 반영
+- [x] 4교시: 데이터 소스를 기상청(KMA)으로 일원화, 출처 표기 변경
 - [ ] AI 에이전트 기반 기상 리포트 생성
 - [ ] 24/7 자동 모니터링 및 알림

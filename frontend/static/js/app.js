@@ -42,7 +42,8 @@ function render(w) {
   $('h-temp').textContent = fmt(w.temperature);
   $('h-cond').textContent = w.condition;
   $('h-loc').textContent = w.grid ? `${w.location} · 격자 ${w.grid}` : w.location;
-  $('h-src').textContent = w.source;
+  $('h-src').textContent = 'KMA 초단기실황';
+  $('h-src').title = w.source + (w.source_detail ? ' · ' + w.source_detail : '');
   $('h-max').textContent = w.today_max != null ? fmt(w.today_max) + '℃' : '--';
   $('h-min').textContent = w.today_min != null ? fmt(w.today_min) + '℃' : '--';
   $('h-time').textContent = w.observed_at.slice(11) + ' 관측';
@@ -57,10 +58,11 @@ function render(w) {
   $('observed').textContent = w.source;
   $('a-loc').textContent = w.grid ? `${w.location} (nx=${w.grid.split(',')[0]}, ny=${w.grid.split(',')[1]})` : w.location;
   $('a-src').textContent = w.source;
+  $('a-src').title = w.source_detail || '';
   $('a-obs').textContent = w.observed_at;
   $('a-range').textContent = (w.today_max != null && w.today_min != null) ? fmt(w.today_max - w.today_min) + '℃' : '--';
   $('a-updated').textContent = new Date().toLocaleTimeString('ko-KR');
-  $('chart-src').textContent = w.source.startsWith('기상청') ? '기상청 단기예보 · 오늘 시간별 (℃)' : '오늘 시간별 (℃)';
+  $('chart-src').textContent = 'KMA 단기예보 · 오늘 시간별 (℃)';
   drawChart(w.hourly_trend);
 }
 

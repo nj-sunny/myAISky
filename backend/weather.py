@@ -4,7 +4,7 @@
   - 초단기실황 getUltraSrtNcst : 현재 기온(T1H), 습도(REH), 풍속(WSD), 1시간 강수(RN1), 강수형태(PTY)
   - 초단기예보 getUltraSrtFcst : 하늘상태(SKY) - 실황에는 하늘상태가 없어서 가장 가까운 시각 예보를 사용
   - 단기예보   getVilageFcst   : 오늘 시간별 기온(TMP), 최저(TMN)/최고(TMX)
-기상청 호출이 모두 실패하면 Open-Meteo로 대체합니다.
+데이터 출처: Korea Meteorological Administration (KMA)
 """
 
 import threading
@@ -16,8 +16,7 @@ import requests
 
 from .agent_log import add_log
 from .config import (
-    CACHE_TTL_SEC, HTTP_TIMEOUT, KMA_BASE_URL, KMA_NX, KMA_NY, KMA_SERVICE_KEY, KST,
-    LAT, LOCATION_NAME, LON, OPEN_METEO_URL,
+    CACHE_TTL_SEC, HTTP_TIMEOUT, KMA_BASE_URL, KMA_NX, KMA_NY, KMA_SERVICE_KEY, KST, LOCATION_NAME,
 )
 from .schemas import WeatherData
 
@@ -26,12 +25,9 @@ PTY_MAP = {"1": "비", "2": "비/눈", "3": "눈", "4": "소나기", "5": "빗�
 # 하늘상태(SKY) 코드
 SKY_MAP = {"1": "맑음", "3": "구름많음", "4": "흐림"}
 
-WMO_MAP = {
-    0: "맑음", 1: "맑음", 2: "구름많음", 3: "흐림", 45: "안개", 48: "안개",
-    51: "빗방울", 53: "빗방울", 55: "빗방울", 61: "비", 63: "비", 65: "비",
-    71: "눈", 73: "눈", 75: "눈", 80: "소나기", 81: "소나기", 82: "소나기",
-    95: "뇌우", 96: "뇌우", 99: "뇌우",
-}
+# 대시보드·로그에 표시되는 데이터 출처
+SOURCE_NAME = "Korea Meteorological Administration (KMA)"
+SOURCE_DETAIL = "초단기실황 getUltraSrtNcst"
 
 
 class KmaApiError(RuntimeError):
@@ -197,7 +193,8 @@ def fetch_kma_weather() -> WeatherData:
         condition=condition,
         today_max=tmax,
         today_min=tmin,
-        source="기상청 초단기실황",
+        source=SOURCE_NAME,
+        source_detail=SOURCE_DETAIL,
         observed_at=base.strftime("%Y-%m-%d %H:%M"),
         timestamp=base.isoformat(timespec="seconds"),
         hourly_trend=trend,
@@ -205,56 +202,21 @@ def fetch_kma_weather() -> WeatherData:
 
 
 # ---------------------------------------------------------------------------
-# 대체 소스: Open-Meteo
+# 진입점
 # ---------------------------------------------------------------------------
-def fetch_open_meteo_weather() -> WeatherData:
-    params = {
-        "latitude": LAT,
-        "longitude": LON,
-        "current": "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,precipitation",
-        "hourly": "temperature_2m",
-        "wind_speed_unit": "ms",
-        "timezone": "Asia/Seoul",
-        "forecast_days": 1,
-    }
-    res = requests.get(OPEN_METEO_URL, params=params, timeout=HTTP_TIMEOUT)
-    res.raise_for_status()
-    data = res.json()
-    cur, hourly = data["current"], data["hourly"]
-    trend = [{"time": t[-5:], "temp": v} for t, v in zip(hourly["time"], hourly["temperature_2m"])]
-    temps = [h["temp"] for h in trend if h["temp"] is not None]
-    observed = datetime.fromisoformat(cur["time"]).replace(tzinfo=KST)
-    return WeatherData(
-        location=LOCATION_NAME,
-        temperature=cur["temperature_2m"],
-        humidity=cur["relative_humidity_2m"],
-        wind_speed=cur["wind_speed_10m"],
-        precipitation=cur.get("precipitation"),
-        condition=WMO_MAP.get(cur["weather_code"], "알 수 없음"),
-        today_max=max(temps) if temps else None,
-        today_min=min(temps) if temps else None,
-        source="Open-Meteo (대체)",
-        observed_at=observed.strftime("%Y-%m-%d %H:%M"),
-        timestamp=observed.isoformat(timespec="seconds"),
-        hourly_trend=trend,
-    )
-
-
 def get_current_weather() -> WeatherData:
-    """기상청 → Open-Meteo 순으로 시도하고, 모두 실패하면 빈 데이터 반환."""
+    """기상청(KMA) 초단기실황 기준 현재 날씨. 실패하면 기온 없는 빈 데이터 반환(DB에는 저장되지 않음)."""
     try:
         return fetch_kma_weather()
     except Exception as e:  # noqa: BLE001
-        add_log(f"기상청 API 조회 실패, 대체 소스 사용: {e}", "WARN")
-    try:
-        return fetch_open_meteo_weather()
-    except Exception as e:  # noqa: BLE001
-        add_log(f"Open-Meteo 조회 실패: {e}", "ERROR")
+        add_log(f"KMA 초단기실황 조회 실패: {e}", "ERROR")
     now = datetime.now(KST)
     return WeatherData(
         location=LOCATION_NAME,
+        grid=f"{KMA_NX},{KMA_NY}",
         condition="데이터 수신 실패",
-        source="없음",
+        source=SOURCE_NAME,
+        source_detail=SOURCE_DETAIL,
         observed_at=now.strftime("%Y-%m-%d %H:%M"),
         timestamp=now.isoformat(timespec="seconds"),
     )
