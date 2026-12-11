@@ -7,13 +7,18 @@ from pydantic import BaseModel
 
 class WeatherData(BaseModel):
     location: str
-    temperature: Optional[float] = None   # ℃
-    humidity: Optional[float] = None      # %
-    wind_speed: Optional[float] = None    # m/s
-    condition: str = "알 수 없음"
+    grid: Optional[str] = None             # 기상청 격자 "nx,ny"
+    temperature: Optional[float] = None    # ℃
+    humidity: Optional[float] = None       # %
+    wind_speed: Optional[float] = None     # m/s
+    precipitation: Optional[float] = None  # 1시간 강수량 mm
+    condition: str = "알 수 없음"          # 맑음 / 구름많음 / 흐림 / 비 / 눈 ...
+    today_max: Optional[float] = None      # 오늘 최고기온 ℃
+    today_min: Optional[float] = None      # 오늘 최저기온 ℃
     source: str
-    observed_at: str
-    hourly_trend: list[dict] = []         # [{"time": "HH:00", "temp": float}, ...]
+    observed_at: str                       # 화면 표시용 "YYYY-MM-DD HH:MM"
+    timestamp: str                         # 관측 시각 ISO 8601 (DB 적재 기준)
+    hourly_trend: list[dict] = []          # [{"time": "HH:00", "temp": float}, ...]
 
 
 class LogEntry(BaseModel):
@@ -28,3 +33,9 @@ class WeatherRecord(BaseModel):
     temperature: float
     condition: str
     timestamp: str
+
+
+class SaveResult(BaseModel):
+    """DB 적재 결과: 같은 관측 시각이 이미 있으면 created=False."""
+    created: bool
+    record: WeatherRecord

@@ -2,17 +2,65 @@ const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 1) => (v === null || v === undefined) ? '--' : Number(v).toFixed(d);
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// 날씨 상태 → 아이콘 / 배경 테마
+function weatherLook(cond, hour) {
+  const night = hour < 6 || hour >= 19;
+  const c = cond || '';
+  if (/뇌우/.test(c)) return ['⛈️', 'rain'];
+  if (/눈/.test(c) && /비|빗방울/.test(c)) return ['🌨️', 'snow'];
+  if (/눈/.test(c)) return ['❄️', 'snow'];
+  if (/빗방울|소나기/.test(c)) return ['🌦️', 'rain'];
+  if (/비|강수/.test(c)) return ['🌧️', 'rain'];
+  if (/안개/.test(c)) return ['🌫️', 'overcast'];
+  if (/흐림/.test(c)) return ['☁️', 'overcast'];
+  if (/구름/.test(c)) return [night ? '☁️' : '⛅', night ? 'night' : 'cloudy'];
+  if (/맑음/.test(c)) return [night ? '🌙' : '☀️', night ? 'night' : 'sunny'];
+  return ['🌤️', 'cloudy'];
+}
+
+function windDesc(v) {
+  if (v === null || v === undefined) return '--';
+  if (v < 1) return '고요함';
+  if (v < 4) return '약한 바람';
+  if (v < 9) return '약간 강한 바람';
+  if (v < 14) return '강한 바람';
+  return '매우 강한 바람';
+}
+
+function rainDesc(v) {
+  if (v === null || v === undefined) return '--';
+  if (v === 0) return '강수 없음';
+  if (v < 3) return '약한 비';
+  if (v < 15) return '보통 비';
+  return '강한 비';
+}
+
 function render(w) {
-  $('s-temp').innerHTML = fmt(w.temperature) + '<small>℃</small>';
+  const [icon, theme] = weatherLook(w.condition, new Date().getHours());
+  $('hero').dataset.theme = theme;
+  $('h-icon').textContent = icon;
+  $('h-temp').textContent = fmt(w.temperature);
+  $('h-cond').textContent = w.condition;
+  $('h-loc').textContent = w.grid ? `${w.location} · 격자 ${w.grid}` : w.location;
+  $('h-src').textContent = w.source;
+  $('h-max').textContent = w.today_max != null ? fmt(w.today_max) + '℃' : '--';
+  $('h-min').textContent = w.today_min != null ? fmt(w.today_min) + '℃' : '--';
+  $('h-time').textContent = w.observed_at.slice(11) + ' 관측';
+
   $('s-hum').innerHTML = fmt(w.humidity, 0) + '<small>%</small>';
+  $('m-hum').style.width = (w.humidity ?? 0) + '%';
   $('s-wind').innerHTML = fmt(w.wind_speed) + '<small>m/s</small>';
-  $('s-cond').textContent = w.condition;
-  $('observed').textContent = '관측 ' + w.observed_at;
-  $('a-loc').textContent = w.location;
+  $('s-wind-desc').textContent = windDesc(w.wind_speed);
+  $('s-rain').innerHTML = fmt(w.precipitation) + '<small>mm</small>';
+  $('s-rain-desc').textContent = rainDesc(w.precipitation);
+
+  $('observed').textContent = w.source;
+  $('a-loc').textContent = w.grid ? `${w.location} (nx=${w.grid.split(',')[0]}, ny=${w.grid.split(',')[1]})` : w.location;
   $('a-src').textContent = w.source;
-  const temps = w.hourly_trend.map(h => h.temp).filter(t => t !== null);
-  $('a-max').textContent = temps.length ? Math.max(...temps).toFixed(1) + '℃' : '--';
-  $('a-min').textContent = temps.length ? Math.min(...temps).toFixed(1) + '℃' : '--';
+  $('a-obs').textContent = w.observed_at;
+  $('a-range').textContent = (w.today_max != null && w.today_min != null) ? fmt(w.today_max - w.today_min) + '℃' : '--';
+  $('a-updated').textContent = new Date().toLocaleTimeString('ko-KR');
+  $('chart-src').textContent = w.source.startsWith('기상청') ? '기상청 단기예보 · 오늘 시간별 (℃)' : '오늘 시간별 (℃)';
   drawChart(w.hourly_trend);
 }
 
@@ -34,7 +82,12 @@ function drawChart(trend) {
   trend.forEach((h, i) => { if (i % 3 === 0) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${h.time}</text>`; });
   g += `<polygon points="${P.l},${H - P.b} ${pts} ${x(trend.length - 1)},${H - P.b}" fill="rgba(91,141,184,0.12)"/>`;
   g += `<polyline points="${pts}" fill="none" stroke="#5B8DB8" stroke-width="2.5" stroke-linejoin="round"/>`;
-  if (trend[nowH]) g += `<circle cx="${x(nowH)}" cy="${y(trend[nowH].temp)}" r="5" fill="#C9803E" stroke="#fff" stroke-width="2"/>`;
+  const ni = trend.findIndex(h => parseInt(h.time, 10) === nowH);
+  if (ni >= 0) {
+    g += `<line x1="${x(ni)}" x2="${x(ni)}" y1="${P.t}" y2="${H - P.b}" stroke="#C9803E" stroke-dasharray="3 3" opacity=".6"/>`;
+    g += `<circle cx="${x(ni)}" cy="${y(trend[ni].temp)}" r="5" fill="#C9803E" stroke="#fff" stroke-width="2"/>`;
+    g += `<text x="${x(ni)}" y="${y(trend[ni].temp) - 10}" text-anchor="middle" style="fill:#C9803E;font-weight:700">${trend[ni].temp}°</text>`;
+  }
   svg.innerHTML = g;
 }
 
@@ -52,7 +105,7 @@ async function loadRecords() {
     const rows = await (await fetch('/api/weather/logs?limit=50')).json();
     $('db-count').textContent = `weather_logs.db · 최근 ${rows.length}건`;
     $('db-rows').innerHTML = rows.length
-      ? rows.map(r => `<tr><td>#${r.id}</td><td>${fmt(r.temperature)}℃</td><td>${escapeHtml(r.condition)}</td><td>${escapeHtml(r.timestamp.replace('T', ' '))}</td></tr>`).join('')
+      ? rows.map(r => `<tr><td>#${r.id}</td><td>${fmt(r.temperature)}℃</td><td>${escapeHtml(r.condition)}</td><td>${escapeHtml(r.timestamp.replace('T', ' ').slice(0, 16))}</td></tr>`).join('')
       : '<tr><td colspan="4" class="empty">아직 적재된 기록이 없습니다.</td></tr>';
   } catch (e) { /* 무시 */ }
 }
@@ -81,13 +134,24 @@ $('btn-sync').onclick = async () => {
 };
 $('btn-save').onclick = async () => {
   const r = await call('/api/weather/logs', 'POST', 'DB 저장');
-  if (r) loadRecords();
+  if (r) {
+    loadRecords();
+    $('status').textContent = r.created ? `DB 저장 완료 (#${r.record.id})` : `이미 저장된 관측입니다 (#${r.record.id})`;
+  }
 };
 $('btn-report').onclick = async () => {
   const r = await call('/api/report', 'POST', '리포트 생성');
   if (r) { $('report').style.display = 'block'; $('report').textContent = r.report; }
 };
 
-call('/api/weather', 'GET', '초기 데이터 로드').then(w => w && render(w));
-loadRecords();
+// 실시간 반영: 처음 로드 후 5분마다 기상청 데이터 다시 조회 (백엔드가 새 관측이면 DB에 자동 적재)
+async function refreshWeather() {
+  try {
+    const res = await fetch('/api/weather');
+    if (res.ok) { render(await res.json()); loadRecords(); }
+  } catch (e) { /* 다음 주기에 재시도 */ }
+}
+
+call('/api/weather', 'GET', '기상청 데이터 로드').then(w => { if (w) render(w); loadRecords(); });
+setInterval(refreshWeather, 5 * 60 * 1000);
 setInterval(loadLogs, 5000);

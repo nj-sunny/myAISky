@@ -5,6 +5,7 @@
 """
 
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Iterator, Optional
@@ -21,6 +22,9 @@ CREATE TABLE IF NOT EXISTS weather_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_weather_logs_timestamp ON weather_logs (timestamp);
 """
+
+# 자동 수집(백그라운드)과 API 요청이 동시에 같은 관측을 넣지 않도록 직렬화
+_write_lock = threading.Lock()
 
 
 @contextmanager
@@ -49,6 +53,22 @@ def insert_weather(temperature: float, condition: str, timestamp: Optional[str] 
             (float(temperature), condition, ts),
         )
         return WeatherRecord(id=cur.lastrowid, temperature=float(temperature), condition=condition, timestamp=ts)
+
+
+def insert_weather_if_new(temperature: float, condition: str, timestamp: str) -> tuple[WeatherRecord, bool]:
+    """같은 관측 시각(timestamp)의 기록이 없을 때만 INSERT. (기록, 새로 저장했는지) 반환."""
+    with _write_lock, get_connection() as conn:
+        row = conn.execute(
+            "SELECT id, temperature, condition, timestamp FROM weather_logs WHERE timestamp = ? ORDER BY id DESC LIMIT 1",
+            (timestamp,),
+        ).fetchone()
+        if row:
+            return WeatherRecord(**dict(row)), False
+        cur = conn.execute(
+            "INSERT INTO weather_logs (temperature, condition, timestamp) VALUES (?, ?, ?)",
+            (float(temperature), condition, timestamp),
+        )
+        return WeatherRecord(id=cur.lastrowid, temperature=float(temperature), condition=condition, timestamp=timestamp), True
 
 
 def list_weather(limit: int = 20) -> list[WeatherRecord]:

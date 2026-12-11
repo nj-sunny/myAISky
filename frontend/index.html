@@ -20,10 +20,27 @@
 
   <!-- 상단 통계 카드 -->
   <section class="stats">
-    <div class="card stat"><div class="label">현재 기온</div><div class="value" id="s-temp">--<small>℃</small></div></div>
-    <div class="card stat"><div class="label">습도</div><div class="value" id="s-hum">--<small>%</small></div></div>
-    <div class="card stat"><div class="label">풍속</div><div class="value" id="s-wind">--<small>m/s</small></div></div>
-    <div class="card stat"><div class="label">하늘 상태</div><div class="value cond" id="s-cond">--</div></div>
+    <div class="hero" id="hero" data-theme="cloudy">
+      <div class="hero-top">
+        <span class="hero-loc" id="h-loc">서울</span>
+        <span class="hero-src" id="h-src">기상청</span>
+      </div>
+      <div class="hero-main">
+        <div class="hero-icon" id="h-icon">⛅</div>
+        <div>
+          <div class="hero-temp"><span id="h-temp">--</span><small>℃</small></div>
+          <div class="hero-cond" id="h-cond">불러오는 중…</div>
+        </div>
+      </div>
+      <div class="hero-range">
+        <span>최고 <b id="h-max">--</b></span>
+        <span>최저 <b id="h-min">--</b></span>
+        <span class="hero-time" id="h-time">--</span>
+      </div>
+    </div>
+    <div class="card stat"><div class="label">💧 습도</div><div class="value" id="s-hum">--<small>%</small></div><div class="meter"><i id="m-hum"></i></div></div>
+    <div class="card stat"><div class="label">🍃 풍속</div><div class="value" id="s-wind">--<small>m/s</small></div><div class="hint" id="s-wind-desc">--</div></div>
+    <div class="card stat"><div class="label">☔ 1시간 강수</div><div class="value" id="s-rain">--<small>mm</small></div><div class="hint" id="s-rain-desc">--</div></div>
   </section>
 
   <section class="main">
@@ -33,12 +50,14 @@
         <div class="analysis">
           <div><span>관측 지역</span><span id="a-loc">--</span></div>
           <div><span>데이터 출처</span><span id="a-src">--</span></div>
-          <div><span>오늘 최고</span><span id="a-max">--</span></div>
-          <div><span>오늘 최저</span><span id="a-min">--</span></div>
+          <div><span>관측 시각</span><span id="a-obs">--</span></div>
+          <div><span>일교차</span><span id="a-range">--</span></div>
+          <div><span>마지막 갱신</span><span id="a-updated">--</span></div>
+          <div><span>자동 갱신</span><span>5분마다</span></div>
         </div>
       </div>
       <div class="card">
-        <h2>온도 트렌드 <small>오늘 시간별 (℃)</small></h2>
+        <h2>온도 트렌드 <small id="chart-src">오늘 시간별 (℃)</small></h2>
         <svg id="chart" viewBox="0 0 600 200" preserveAspectRatio="none"></svg>
       </div>
     </div>
