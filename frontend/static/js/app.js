@@ -42,11 +42,12 @@ function render(w) {
   $('h-temp').textContent = fmt(w.temperature);
   $('h-cond').textContent = w.condition;
   $('h-loc').textContent = w.grid ? `${w.location} · 격자 ${w.grid}` : w.location;
-  $('h-src').textContent = 'KMA 초단기실황';
+  $('h-src').textContent = w.stale ? 'KMA 초단기실황 · 캐시된 데이터' : 'KMA 초단기실황';
   $('h-src').title = w.source + (w.source_detail ? ' · ' + w.source_detail : '');
   $('h-max').textContent = w.today_max != null ? fmt(w.today_max) + '℃' : '--';
   $('h-min').textContent = w.today_min != null ? fmt(w.today_min) + '℃' : '--';
-  $('h-time').textContent = w.observed_at.slice(11) + ' 관측';
+  $('h-time').textContent = w.observed_at.slice(11) + ' 관측' + (w.stale ? ' (캐시된 데이터)' : '');
+  $('h-time').title = w.stale ? `기상청 수신 실패: ${w.error || ''}` : '';
 
   $('s-hum').innerHTML = fmt(w.humidity, 0) + '<small>%</small>';
   $('m-hum').style.width = (w.humidity ?? 0) + '%';

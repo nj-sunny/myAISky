@@ -14,6 +14,7 @@ from typing import Any, Callable, Optional
 
 import requests
 
+from . import database
 from .agent_log import add_log
 from .config import (
     CACHE_TTL_SEC, HTTP_TIMEOUT, KMA_BASE_URL, KMA_NX, KMA_NY, KMA_SERVICE_KEY, KST, LOCATION_NAME,
@@ -31,7 +32,24 @@ SOURCE_DETAIL = "초단기실황 getUltraSrtNcst"
 
 
 class KmaApiError(RuntimeError):
-    pass
+    """기상청 호출 오류. code: resultCode(있으면), retryable: 일시 장애로 재시도할 만한지."""
+
+    def __init__(self, message: str, code: Optional[str] = None, retryable: bool = False):
+        super().__init__(message)
+        self.code = code
+        self.retryable = retryable
+
+
+# 일시 장애(Timeout/ConnectionError/HTTP 5xx) 재시도: 추가 1회, 짧은 백오프
+KMA_MAX_RETRIES = 1
+KMA_RETRY_BACKOFF_SEC = 1.0
+
+
+def _redact(text: str) -> str:
+    """로그·에러 메시지에서 인증키 값을 제거 (원문·URL 인코딩 형태 모두)."""
+    if KMA_SERVICE_KEY:
+        text = text.replace(KMA_SERVICE_KEY, "***").replace(requests.utils.quote(KMA_SERVICE_KEY, safe=""), "***")
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -75,32 +93,64 @@ def _kma_request(operation: str, base: datetime, base_time: str, rows: int) -> l
         "nx": KMA_NX,
         "ny": KMA_NY,
     }
+    for attempt in range(KMA_MAX_RETRIES + 1):
+        try:
+            return _kma_request_once(operation, params)
+        except KmaApiError as e:
+            # 401/403/resultCode 30·31 같은 인증 오류는 retryable=False → 즉시 실패
+            if not e.retryable or attempt >= KMA_MAX_RETRIES:
+                raise
+            add_log(f"{e} → {KMA_RETRY_BACKOFF_SEC * (attempt + 1):g}초 후 재시도", "WARN")
+            time.sleep(KMA_RETRY_BACKOFF_SEC * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def _kma_request_once(operation: str, params: dict) -> list[dict]:
     try:
         res = requests.get(f"{KMA_BASE_URL}/{operation}", params=params, timeout=HTTP_TIMEOUT)
         res.raise_for_status()
     except requests.RequestException as e:
         # requests 오류 메시지에는 serviceKey가 담긴 URL이 들어가므로 그대로 노출하지 않음
         status = getattr(e.response, "status_code", None)
-        raise KmaApiError(f"{operation} 요청 실패 ({type(e).__name__}{f' {status}' if status else ''})") from None
+        retryable = isinstance(e, (requests.Timeout, requests.ConnectionError)) or (status is not None and status >= 500)
+        raise KmaApiError(
+            f"{operation} 요청 실패 ({type(e).__name__}{f' {status}' if status else ''})",
+            code=str(status) if status else None, retryable=retryable,
+        ) from None
     try:
         body = res.json()["response"]
-    except ValueError:
+    except (ValueError, KeyError, TypeError):
         # 인증 오류 등은 XML로 내려옴
-        raise KmaApiError(f"{operation} 응답 해석 실패: {res.text[:120]}") from None
-    code = body["header"]["resultCode"]
-    if code != "00":
-        raise KmaApiError(f"{operation} 오류 {code}: {body['header']['resultMsg']}")
-    return body["body"]["items"]["item"]
+        raise KmaApiError(f"{operation} 응답 해석 실패: {_redact(res.text[:120])}") from None
+    try:
+        code = body["header"]["resultCode"]
+        if code != "00":
+            raise KmaApiError(f"{operation} 오류 {code}: {_redact(str(body['header'].get('resultMsg', '')))}", code=code)
+        return body["body"]["items"]["item"]
+    except (KeyError, TypeError) as e:
+        raise KmaApiError(f"{operation} 응답 구조 오류 (필드 누락: {e})") from None
 
 
 def fetch_ultra_srt_ncst(now: datetime) -> tuple[datetime, dict[str, str]]:
     """초단기실황: 매시 정각 자료가 약 40분 이후 제공 → 40분 전이면 1시간 전 자료."""
     base = (now - timedelta(hours=1)) if now.minute < 40 else now
     base = base.replace(minute=0, second=0, microsecond=0)
-    items = _cached(
-        f"ncst:{base:%Y%m%d%H}", CACHE_TTL_SEC,
-        lambda: _kma_request("getUltraSrtNcst", base, base.strftime("%H00"), 20),
-    )
+
+    def load(b: datetime) -> list[dict]:
+        return _cached(
+            f"ncst:{b:%Y%m%d%H}", CACHE_TTL_SEC,
+            lambda: _kma_request("getUltraSrtNcst", b, b.strftime("%H00"), 20),
+        )
+
+    try:
+        items = load(base)
+    except KmaApiError as e:
+        if e.code != "03":
+            raise
+        # NO_DATA: 아직 발표 전 → 한 시간 전 자료로 1회 재시도
+        add_log(f"초단기실황 {base:%H}00 자료 없음(03) → 한 시간 전 자료로 재시도", "WARN")
+        base -= timedelta(hours=1)
+        items = load(base)
     return base, {i["category"]: i["obsrValue"] for i in items}
 
 
@@ -204,12 +254,64 @@ def fetch_kma_weather() -> WeatherData:
 # ---------------------------------------------------------------------------
 # 진입점
 # ---------------------------------------------------------------------------
-def get_current_weather() -> WeatherData:
-    """기상청(KMA) 초단기실황 기준 현재 날씨. 실패하면 기온 없는 빈 데이터 반환(DB에는 저장되지 않음)."""
+# 마지막으로 성공한 기상청 응답 (last-known-good) 과 받은 시각
+_last_good: Optional[tuple[WeatherData, datetime]] = None
+
+
+def _db_fallback() -> Optional[tuple[WeatherData, datetime]]:
+    """서버 재시작 직후 메모리 캐시가 없을 때: DB 최신 적재 행으로 최소한의 데이터 구성."""
     try:
-        return fetch_kma_weather()
+        rows = database.list_weather(1)
+    except Exception:  # noqa: BLE001 - DB가 없거나 초기화 전이면 폴백 없음
+        return None
+    if not rows:
+        return None
+    r = rows[0]
+    try:
+        ts = datetime.fromisoformat(r.timestamp)
+    except ValueError:
+        return None
+    data = WeatherData(
+        location=LOCATION_NAME,
+        grid=f"{KMA_NX},{KMA_NY}",
+        temperature=r.temperature,
+        condition=r.condition,
+        source=SOURCE_NAME,
+        source_detail=f"{SOURCE_DETAIL} (DB 최신 적재 #{r.id})",
+        observed_at=ts.strftime("%Y-%m-%d %H:%M"),
+        timestamp=r.timestamp,
+    )
+    return data, ts
+
+
+def get_current_weather() -> WeatherData:
+    """기상청(KMA) 초단기실황 기준 현재 날씨.
+    실패하면 마지막 성공 응답(없으면 DB 최신 적재 행)을 stale=True로 반환하고,
+    그것도 없으면 기온 없는 빈 데이터 반환. 어느 쪽이든 DB에는 저장되지 않음."""
+    global _last_good
+    try:
+        weather = fetch_kma_weather()
+        with _cache_lock:
+            _last_good = (weather, datetime.now(KST))
+        return weather
     except Exception as e:  # noqa: BLE001
-        add_log(f"KMA 초단기실황 조회 실패: {e}", "ERROR")
+        reason = _redact(str(e) if isinstance(e, KmaApiError) else f"응답 파싱 실패 ({type(e).__name__}: {e})")
+        add_log(f"KMA 초단기실황 조회 실패: {reason}", "ERROR")
+
+    with _cache_lock:
+        fallback = _last_good
+    origin = "메모리 캐시"
+    if fallback is None:
+        fallback, origin = _db_fallback(), "DB 최신 적재 기록"
+    if fallback is not None:
+        data, cached_at = fallback
+        add_log(f"캐시 폴백: {origin}({data.observed_at} 관측) 데이터를 반환합니다", "WARN")
+        return data.model_copy(update={
+            "stale": True,
+            "cached_at": cached_at.isoformat(timespec="seconds"),
+            "error": reason,
+        })
+
     now = datetime.now(KST)
     return WeatherData(
         location=LOCATION_NAME,
@@ -219,4 +321,5 @@ def get_current_weather() -> WeatherData:
         source_detail=SOURCE_DETAIL,
         observed_at=now.strftime("%Y-%m-%d %H:%M"),
         timestamp=now.isoformat(timespec="seconds"),
+        error=reason,
     )

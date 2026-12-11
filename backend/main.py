@@ -34,6 +34,10 @@ def store_weather(weather: WeatherData) -> SaveResult | None:
     if weather.temperature is None:
         add_log("기온 데이터가 없어 DB 적재를 건너뜀", "WARN")
         return None
+    if weather.stale:
+        # 캐시 폴백 데이터는 새 관측이 아니므로 다시 적재하지 않음
+        add_log("캐시된(stale) 데이터라 DB 적재를 건너뜀", "WARN")
+        return None
     record, created = database.insert_weather_if_new(weather.temperature, weather.condition, weather.timestamp)
     if created:
         add_log(f"DB 적재 완료 (#{record.id}) {weather.observed_at} · {record.temperature}℃ {record.condition}")
@@ -50,7 +54,7 @@ async def auto_collector() -> None:
     while True:
         try:
             weather, _ = await asyncio.to_thread(collect_and_store)
-            if weather.temperature is not None:
+            if weather.temperature is not None and not weather.stale:
                 add_log(f"자동 수집 ({weather.source}) - {weather.temperature}℃, {weather.condition}")
         except Exception as e:  # noqa: BLE001 - 수집 루프는 멈추지 않음
             add_log(f"자동 수집 실패: {e}", "ERROR")

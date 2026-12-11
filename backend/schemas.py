@@ -20,6 +20,10 @@ class WeatherData(BaseModel):
     observed_at: str                       # 화면 표시용 "YYYY-MM-DD HH:MM"
     timestamp: str                         # 관측 시각 ISO 8601 (DB 적재 기준)
     hourly_trend: list[dict] = []          # [{"time": "HH:00", "temp": float}, ...]
+    # 기상청 호출 실패 시 캐시 폴백 정보 (정상 응답이면 stale=False, 나머지 None)
+    stale: Optional[bool] = False          # True면 마지막 성공 응답(또는 DB 최신 기록)을 재사용한 데이터
+    cached_at: Optional[str] = None        # 폴백 데이터를 받은 시각 ISO 8601
+    error: Optional[str] = None            # 실패 사유 (인증키·URL 미포함)
 
 
 class LogEntry(BaseModel):
